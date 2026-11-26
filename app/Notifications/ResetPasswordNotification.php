@@ -10,12 +10,7 @@ class ResetPasswordNotification extends Notification
 {
     use Queueable;
 
-    public string $token;
-
-    public function __construct(string $token)
-    {
-        $this->token = $token;
-    }
+    public function __construct(public string $token) {}
 
     public function via(object $notifiable): array
     {
@@ -24,8 +19,9 @@ class ResetPasswordNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $frontendUrl = config('app.frontend_url', 'http://localhost:4200');
-        $url = "{$frontendUrl}/resetar-senha/{$this->token}?email={$notifiable->getEmailForPasswordReset()}";
+        $frontendUrl = rtrim((string) config('app.frontend_url', 'http://localhost:4200'), '/');
+        $email = urlencode((string) $notifiable->getEmailForPasswordReset());
+        $url = "{$frontendUrl}/resetar-senha/{$this->token}?email={$email}";
 
         return (new MailMessage)
             ->subject('Eco Saúde - Recuperação de Senha')
