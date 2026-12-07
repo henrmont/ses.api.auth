@@ -8,113 +8,146 @@ use App\Models\UserModule;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use Throwable;
 
 class TFDSeeder extends Seeder
 {
+    private const GUARD_NAME = 'api';
+    private const MODULE_NAME = 'tfd';
+    private const DEFAULT_PASSWORD = '3c0#54ud3#m7';
+
+    private const ADM_PERMISSIONS = [
+        'usuário listar',
+        'usuário criar',
+        'usuário atualizar',
+        'usuário deletar',
+        'usuário validar',
+        'usuário travar',
+        'regra listar',
+        'regra criar',
+        'regra atualizar',
+        'regra deletar',
+        'configuração listar',
+        'configuração atualizar',
+    ];
+
+    private const MODULE_PERMISSIONS = [
+        'voltar',
+        'download',
+        'paciente listar',
+        'paciente criar',
+        'paciente atualizar',
+        'paciente deletar',
+        'paciente validar',
+        'paciente acompanhantes',
+        'paciente laudos',
+        'solicitação listar',
+        'solicitação criar',
+        'solicitação atualizar',
+        'solicitação deletar',
+        'solicitação anexos',
+        'parecer listar',
+        'parecer criar',
+        'parecer atualizar',
+        'parecer deletar',
+        'passagem listar',
+        'passagem criar',
+        'passagem atualizar',
+        'passagem deletar',
+        'passagem importar',
+        'ajuda de custo listar',
+        'ajuda de custo criar',
+        'ajuda de custo atualizar',
+        'ajuda de custo deletar',
+        'pagamento listar',
+        'pagamento criar',
+        'pagamento atualizar',
+        'pagamento deletar',
+    ];
+
     /**
      * Run the database seeds.
      */
     public function run(): void
     {
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
         try {
             DB::beginTransaction();
 
-            $module = Module::create([
-                'name' => 'tfd',
-                'url' => 'url do tfd',
-            ]);
+            $module = Module::firstOrCreate(
+                ['name' => self::MODULE_NAME],
+                ['url' => 'url do tfd']
+            );
 
-            $admPermissions = [
-                'usuário listar',
-                'usuário criar',
-                'usuário atualizar',
-                'usuário deletar',
-                'usuário validar',
-                'usuário travar',
-                'regra listar',
-                'regra criar',
-                'regra atualizar',
-                'regra deletar',
-                'configuração listar',
-                'configuração atualizar',
-            ];
+            $allPermissionNames = collect(array_merge(
+                self::ADM_PERMISSIONS,
+                self::MODULE_PERMISSIONS
+            ))
+                ->map(fn (string $permission) => $module->name . '/' . $permission)
+                ->unique()
+                ->values();
 
-            foreach($admPermissions as $vlr) {
-                Permission::create([
-                    'name'  => $module->name.'/'.$vlr,
-                    'guard_name' => 'api',
-                    'created_at' => now(),
-                    'updated_at' => now(),
+            foreach ($allPermissionNames as $permissionName) {
+                Permission::firstOrCreate([
+                    'name'       => $permissionName,
+                    'guard_name' => self::GUARD_NAME,
                 ]);
             }
 
-            $role = Role::create([
-                'name' => 'admin/'.$module->name,
-            ])->syncPermissions(Permission::where('name','LIKE','%'.$module->name.'%')->get());
-
-            $user = User::create([
-                'name' => 'Admin '.$module->name,
-                'email' => 'admin@'.$module->name.'.com',
-                'module_id' => $module->id,
-                'is_valid' => true,
-                'email_verified_at' => now(),
-                'password' => Hash::make('12345678'),
-            ])->assignRole($role);
-
-            $permissions = [
-                'voltar',
-                'download',
-                'paciente listar',
-                'paciente criar',
-                'paciente atualizar',
-                'paciente deletar',
-                'paciente validar',
-                'paciente acompanhantes',
-                'paciente laudos',
-                'solicitação listar',
-                'solicitação criar',
-                'solicitação atualizar',
-                'solicitação deletar',
-                'solicitação anexos',
-                'parecer listar',
-                'parecer criar',
-                'parecer atualizar',
-                'parecer deletar',
-                'passagem listar',
-                'passagem criar',
-                'passagem atualizar',
-                'passagem deletar',
-                'passagem importar',
-                'ajuda de custo listar',
-                'ajuda de custo criar',
-                'ajuda de custo atualizar',
-                'ajuda de custo deletar',
-                'pagamento listar',
-                'pagamento criar',
-                'pagamento atualizar',
-                'pagamento deletar',
-            ];
-
-            foreach($permissions as $vlr) {
-                Permission::create([
-                    'name'  => $module->name.'/'.$vlr,
-                    'guard_name' => 'api',
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-            
-            UserModule::create([
-                'user_id' => $user->id,
-                'module_id' => $module->id,
-                'is_editable' => false
+            $role = Role::firstOrCreate([
+                'name'       => 'admin/' . $module->name,
+                'guard_name' => self::GUARD_NAME,
             ]);
+
+            $permissions = Permission::query()
+                ->where('guard_name', self::GUARD_NAME)
+                ->where('name', 'LIKE', $module->name . '/%')
+                ->get();
+
+            $role->syncPermissions($permissions);
+
+            $adminEmail = 'admin.'.$module->name.'@saude.mt.gov.br';
+
+            $user = User::firstOrCreate(
+                ['email' => $adminEmail],
+                [
+                    'name'              => 'Admin ' . $module->name,
+                    'module_id'         => $module->id,
+                    'is_valid'          => true,
+                    'email_verified_at' => now(),
+                    'password'          => Hash::make(self::DEFAULT_PASSWORD),
+                ]
+            );
+
+            if (!$user->hasRole($role)) {
+                $user->assignRole($role);
+            }
+
+            UserModule::firstOrCreate(
+                [
+                    'user_id'   => $user->id,
+                    'module_id' => $module->id,
+                ],
+                [
+                    'is_editable' => false,
+                ]
+            );
 
             DB::commit();
-        } catch(\Exception $e) {
+
+            app()[PermissionRegistrar::class]->forgetCachedPermissions();
+        } catch (Throwable $e) {
             DB::rollBack();
+            Log::error('Erro ao executar TFDSeeder: ' . $e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            throw $e;
         }
     }
 }
