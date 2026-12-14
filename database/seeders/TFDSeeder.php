@@ -111,7 +111,7 @@ class TFDSeeder extends Seeder
 
             $role->syncPermissions($permissions);
 
-            $adminEmail = 'admin.'.$module->name.'@saude.mt.gov.br';
+            $adminEmail = 'admin.'.$module->name.'@ses.mt.gov.br';
 
             $user = User::firstOrCreate(
                 ['email' => $adminEmail],
