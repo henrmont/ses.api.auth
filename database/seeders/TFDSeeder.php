@@ -67,10 +67,10 @@ class TFDSeeder extends Seeder
         'pagamento criar',
         'pagamento atualizar',
         'pagamento deletar',
-        'faturamento listar',
-        'faturamento criar',
-        'faturamento atualizar',
-        'faturamento deletar',
+        'fatura listar',
+        'fatura criar',
+        'fatura atualizar',
+        'fatura deletar',
     ];
 
     /**
